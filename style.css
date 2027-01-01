@@ -9,9 +9,9 @@ body { margin:0; height:100vh; height:100dvh; display:grid; grid-template-column
 #map.drawing { cursor:crosshair; }
 #mapnote { position:absolute; z-index:500; left:60px; right:12px; top:12px; width:fit-content; max-width:520px;
   background:#fff; padding:8px 12px; border-radius:6px; box-shadow:0 1px 5px #0004; font-size:14px; }
-header, #browse, #detail, #form, footer { padding:16px 18px; }
+header, #browse, #detail, #form, #publish, footer { padding:16px 18px; }
 header { padding-bottom:0; }
-#browse, #detail, #form { flex:1; }
+#browse, #detail, #form, #publish { flex:1; }
 h1 { font-size:22px; margin:0 0 12px; letter-spacing:-.01em; }
 h2 { font-size:18px; margin:0 0 10px; overflow-wrap:anywhere; }
 h3 { font-size:15px; margin:22px 0 6px; }
@@ -48,8 +48,10 @@ tr.total > * { font-weight:600; border-bottom:0; }
 dl { display:grid; grid-template-columns:1fr 1fr; margin:14px 0; gap:0 16px; }
 dl div { border-bottom:1px solid var(--line); padding:8px 0; }
 dt { font-size:13px; color:var(--soft); } dd { margin:0; font-size:18px; font-weight:600; }
-#form label { display:block; margin-bottom:12px; font-weight:600; }
-#form input, #form select { display:block; width:100%; font-weight:400; margin-top:3px; }
+#form label, #publish label { display:block; margin-bottom:12px; font-weight:600; }
+#form input, #form select, #publish select { display:block; width:100%; font-weight:400; margin-top:3px; }
+#publish label.check { display:flex; gap:10px; align-items:flex-start; font-weight:400; }
+.check input { width:20px; height:20px; min-height:0 !important; flex:none; margin:1px 0 0; }
 small { font-weight:400; color:var(--soft); font-size:13px; }
 #signing { margin-top:12px; }
 summary { cursor:pointer; overflow-wrap:anywhere; }

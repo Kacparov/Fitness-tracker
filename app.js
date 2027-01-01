@@ -212,16 +212,16 @@ async function readSafely(name, bytes, out) {
 }
 
 // The same activity can arrive twice (for example as FIT and GPX): compare start times.
-function onlyNew(found) {
+function onlyNew(found, base) {
   // Two people may start together with their own watches, so different people never count as duplicates.
-  const ids = new Set(activities.map(a => a.id)), starts = new Map();
+  const ids = new Set(base.map(a => a.id)), starts = new Map();
   const mark = a => {
     if (!a.start || a.source !== 'import') return;
     const t = Math.floor(Date.parse(a.start) / 30000);
     starts.set(t, [...(starts.get(t) || []), a]);
   };
   const samePeople = (a, b) => !a.people.length || !b.people.length || a.people.some(p => has(b, p));
-  activities.forEach(mark);
+  base.forEach(mark);
   return found.filter(a => {
     const t = a.start && a.source === 'import' ? Math.floor(Date.parse(a.start) / 30000) : null;
     if (ids.has(a.id) || (t != null && [t - 1, t, t + 1].some(x => (starts.get(x) || []).some(b => samePeople(a, b))))) return false;
@@ -267,6 +267,61 @@ const signText = () => { $('sign-text').textContent = signAs.length ? `New activ
 const signer = peoplePicker($('sign-people'), list => { signAs = [...list]; remember('signAs', signAs); signText(); renderList(); });
 const formPeople = peoplePicker($('form-people'));
 
+// ---------- Published activities (shared.json next to the app) ----------
+let published = [];
+const own = () => activities.filter(a => !a.shared);
+async function loadPublished() {
+  if (location.protocol === 'file:') return;
+  try {
+    const r = await fetch('shared.json', { cache: 'no-cache' });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d.app === 'route-map' && Array.isArray(d.activities)) published = d.activities.map(a => ({ ...makeActivity(a), shared: true }));
+  } catch (e) { console.warn('shared.json', e); }
+}
+// Cut the line where it first gets r metres away from its first point.
+function trimStart(pts, r) {
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], n = Math.ceil(metres(a, b) / 20) || 1;
+    for (let k = 1; k <= n; k++) {
+      const q = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n];
+      if (metres(pts[0], q) >= r) return [q, ...pts.slice(k === n ? i + 1 : i)];
+    }
+  }
+  return [];
+}
+function hideEnds(a) {
+  // The cut differs per activity, but stays the same each time it is published.
+  const r = 250 + [...a.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 250;
+  const cut = trimStart(trimStart(a.points, r).reverse(), r).reverse();
+  return cut.length > 1 ? cut.map(p => [+p[0].toFixed(6), +p[1].toFixed(6)]) : [];
+}
+const pub = $('publish');
+const toPublish = () => own().filter(a => a.source !== 'sample' && (pub.elements.person.value === 'all' || has(a, pub.elements.person.value.slice(2))));
+function countPublish() { const n = toPublish().length, all = own().filter(a => a.source !== 'sample').length; $('pub-count').textContent = `${n} of ${all} activities will be in the file.`; }
+function download(name, data) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  Object.assign(document.createElement('a'), { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+pub.onchange = countPublish;
+$('btn-publish').onclick = () => {
+  closePanels(); drawRoutes(); say('');
+  const people = cleanPeople(own().filter(a => a.source !== 'sample').flatMap(a => a.people)), me = people.find(p => signAs.some(s => sameName(s, p)));
+  pub.reset();
+  pub.elements.person.innerHTML = '<option value="all">Everyone</option>' + people.map(p => `<option value="${esc('p:' + p)}"${p === me ? ' selected' : ''}>${esc(p)}</option>`).join('');
+  countPublish(); show('publish');
+};
+$('pub-cancel').onclick = () => show('browse');
+pub.onsubmit = e => {
+  e.preventDefault();
+  const list = toPublish(), { hide, hr } = pub.elements;
+  if (!list.length) { say('There are no activities to publish.'); $('panel').scrollTop = 0; return; }
+  download('shared.json', { app: 'route-map', activities: list.map(a => ({ ...a, points: hide.checked ? hideEnds(a) : a.points, hr: hr.checked ? a.hr : null, maxHr: hr.checked ? a.maxHr : null })) });
+  show('browse');
+  say('Saved shared.json to your downloads. Upload it to your GitHub repository. The name must be exactly shared.json, so rename it if your phone called it something like "shared (1).json".');
+};
+
 let importing = false;
 async function importFiles(files) {
   if (importing || !files.length) return;
@@ -279,7 +334,7 @@ async function importFiles(files) {
     }
     // Names already saved in a backup stay; everything else gets the chosen names.
     for (const a of out.found) if (!a.people.length) a.people = [...signer.value()];
-    const fresh = onlyNew(out.found), dup = out.found.length - fresh.length;
+    const fresh = onlyNew(out.found, own()), dup = out.found.length - fresh.length;
     await saveAll(fresh);
     activities.push(...fresh);
     let msg = fresh.length ? `Added ${fresh.length} ${fresh.length === 1 ? 'activity' : 'activities'}.` : 'No new activities found.';
@@ -336,6 +391,9 @@ const sum = (list, key) => list.reduce((t, a) => t + (a[key] || 0), 0);
 let limit = 200;
 
 function refresh(refit) {
+  // Your own copy of an activity wins over the published one.
+  const mine = own();
+  activities = [...mine, ...onlyNew(published, mine)];
   activities.sort((a, b) => (b.start || '9').localeCompare(a.start || '9'));
   const years = [...new Set(activities.map(yearOf))].sort().reverse(), types = Object.keys(TYPES).filter(t => activities.some(a => a.type === t));
   if (!years.includes(filter.year)) filter.year = 'all';
@@ -362,7 +420,7 @@ function renderList() {
     $('btn-sample').onclick = addSample;
     return;
   }
-  const list = shown(), unsigned = list.filter(a => !a.people.length);
+  const list = shown(), unsigned = list.filter(a => !a.people.length && !a.shared);
   $('list').innerHTML = (unsigned.length && signAs.length ? `<p>${unsigned.length} ${unsigned.length === 1 ? 'activity has' : 'activities have'} no name. <button id="btn-sign">Sign as ${esc(names(signAs))}</button></p>` : '') + (activities.some(a => a.source === 'sample') ? '<p>You are seeing made-up sample data. <button id="btn-unsample" class="link">Remove it</button></p>' : '')
     + list.slice(0, limit).map(a => `<button class="item" data-id="${esc(a.id)}"><span class="dot" style="background:${TYPES[a.type].color}"></span>
       <span class="name">${esc(a.name)}</span><span class="num">${km(a.distance)}</span>
@@ -412,7 +470,7 @@ function avgTempo(type, list) {
 }
 
 // ---------- Details ----------
-function show(view) { for (const v of ['browse', 'detail', 'form']) $(v).hidden = v !== view; $('panel').scrollTop = 0; }
+function show(view) { for (const v of ['browse', 'detail', 'form', 'publish']) $(v).hidden = v !== view; $('panel').scrollTop = 0; }
 function closePanels() { selected = null; stopDrawing(); show('browse'); }
 function openDetail(a, zoom) {
   selected = a; show('detail');
@@ -424,10 +482,10 @@ function openDetail(a, zoom) {
     ${a.people.length ? `<div><strong>${esc(signature(a))}</strong></div>` : ''}
     <dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     ${a.points.length ? '' : '<p>This activity has no GPS data, so it is not on the map.</p>'}
-    <div class="row"><button id="d-edit">Edit</button><button id="d-delete">Delete</button></div>`;
+    ${a.shared ? '<p>This is a published activity, so it can only be viewed here.</p>' : '<div class="row"><button id="d-edit">Edit</button><button id="d-delete">Delete</button></div>'}`;
   $('d-back').onclick = () => { closePanels(); drawRoutes(); };
-  $('d-edit').onclick = () => openForm(a);
-  $('d-delete').onclick = async () => {
+  if (!a.shared) $('d-edit').onclick = () => openForm(a);
+  if (!a.shared) $('d-delete').onclick = async () => {
     if (!confirm(`Delete "${a.name}"?`)) return;
     await store('readwrite', s => s.delete(a.id));
     activities = activities.filter(x => x !== a); closePanels(); refresh();
@@ -503,17 +561,16 @@ $('f-person').onchange = e => { filter.person = e.target.value; limit = 200; ref
 $('f-year').onchange = e => { filter.year = e.target.value; limit = 200; refresh(true); };
 for (const t of ['list', 'stats']) $('tab-' + t).onclick = () => { for (const o of ['list', 'stats']) { $(o).hidden = o !== t; $('tab-' + o).setAttribute('aria-pressed', o === t); } };
 $('btn-backup').onclick = () => {
-  const url = URL.createObjectURL(new Blob([JSON.stringify({ app: 'route-map', activities })], { type: 'application/json' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: `fitness-tracker-backup-${new Date().toISOString().slice(0, 10)}.json` });
-  a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  download(`fitness-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`, { app: 'route-map', activities: own() });
   say('Backup saved to your downloads. Use Import files to load it again, here or on another device.');
 };
 $('btn-clear').onclick = async () => {
-  if (!activities.length || !confirm('Delete all activities from this browser? You can only get them back from a backup or by importing again.')) return;
+  if (!own().length || !confirm('Delete all activities from this browser? You can only get them back from a backup or by importing again.')) return;
   await store('readwrite', s => s.clear()); activities = []; say(''); closePanels(); refresh(); map.setView([30, 10], 2);
 };
 
 signer.set(signAs); signText(); $('signing').open = !signAs.length;
 refresh();
-store('readonly', s => s.getAll()).then(list => { activities = list.map(a => ({ ...a, people: cleanPeople(a.people) })); refresh(true); navigator.storage?.persist?.(); })
+store('readonly', s => s.getAll()).then(list => { activities = [...activities.filter(a => a.shared), ...list].map(a => ({ ...a, people: cleanPeople(a.people) })); refresh(true); navigator.storage?.persist?.(); })
   .catch(() => say('This browser is not letting the app save data. Private browsing can cause this.'));
+loadPublished().then(() => { if (published.length) refresh(!selected && !drawing); });

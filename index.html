@@ -59,10 +59,22 @@
     <div class="row"><button class="primary">Save</button><button type="button" id="btn-cancel">Cancel</button></div>
   </form>
 
+  <form id="publish" hidden>
+    <h2>Publish for others</h2>
+    <p>This makes a file called <strong>shared.json</strong>. Once you upload it to your GitHub repository, everyone who opens the app sees these activities.</p>
+    <p><strong>The file is public.</strong> Anyone can see the routes, dates and names in it, and GitHub keeps old versions.</p>
+    <label>Whose activities <select name="person"></select></label>
+    <label class="check"><input type="checkbox" name="hide" checked> Hide the start and end of each route (250 to 500 m), for example near home</label>
+    <label class="check"><input type="checkbox" name="hr"> Include heart rate</label>
+    <p id="pub-count"></p>
+    <div class="row"><button class="primary">Make the file</button><button type="button" id="pub-cancel">Cancel</button></div>
+  </form>
+
   <footer>
+    <button id="btn-publish" class="link">Publish for others</button>
     <button id="btn-backup" class="link">Save a backup</button>
     <button id="btn-clear" class="link">Delete everything</button>
-    <p>Your activities stay in this browser. They are never uploaded.</p>
+    <p>Your activities stay in this browser unless you publish them.</p>
   </footer>
 </aside>
 
