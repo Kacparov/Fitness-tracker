@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fitness Tracker</title>
+<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="mapwrap">
+  <div id="map" aria-label="Map of your routes"></div>
+  <div id="mapnote" hidden></div>
+</main>
+
+<aside id="panel">
+  <header>
+    <h1>Fitness Tracker</h1>
+    <div class="row">
+      <button id="btn-import" class="primary">Import files</button>
+      <button id="btn-draw">Draw a route</button>
+    </div>
+    <input id="file" type="file" multiple hidden>
+    <details id="signing" open>
+      <summary id="sign-text"></summary>
+      <div id="sign-people" class="people"></div>
+    </details>
+    <p id="status" role="status" hidden></p>
+  </header>
+
+  <div id="browse">
+    <div class="row filters">
+      <label>Activity <select id="f-type"></select></label>
+      <label>Person <select id="f-person"></select></label>
+      <label>Year <select id="f-year"></select></label>
+    </div>
+    <nav class="tabs">
+      <button id="tab-list" aria-pressed="true">Activities</button>
+      <button id="tab-stats" aria-pressed="false">Statistics</button>
+    </nav>
+    <section id="list"></section>
+    <section id="stats" hidden></section>
+  </div>
+
+  <section id="detail" hidden></section>
+
+  <form id="form" hidden>
+    <h2 id="form-title"></h2>
+    <p id="draw-help">Tap or click the map to add points along your route.
+      <strong id="draw-dist">0.00 km</strong>
+      <button type="button" id="btn-undo">Undo last point</button></p>
+    <label>Name <input name="name" maxlength="120" required></label>
+    <fieldset><legend>Who took part?</legend><div id="form-people" class="people"></div></fieldset>
+    <label>Activity <select name="type"></select></label>
+    <label>Date and time <input name="date" type="datetime-local">
+      <small>Leave empty for a planned route. Planned routes don't count in your statistics.</small></label>
+    <label>Duration (h:mm:ss) <input name="duration" placeholder="0:45:00" pattern="\d{1,3}:[0-5]\d(:[0-5]\d)?" title="For example 0:45:00 or 1:30"></label>
+    <label>Average heart rate (bpm) <input name="hr" type="number" min="30" max="250"></label>
+    <div class="row"><button class="primary">Save</button><button type="button" id="btn-cancel">Cancel</button></div>
+  </form>
+
+  <footer>
+    <button id="btn-backup" class="link">Save a backup</button>
+    <button id="btn-clear" class="link">Delete everything</button>
+    <p>Your activities stay in this browser. They are never uploaded.</p>
+  </footer>
+</aside>
+
+<script src="leaflet.js"></script>
+<script src="files.js"></script>
+<script src="world.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
